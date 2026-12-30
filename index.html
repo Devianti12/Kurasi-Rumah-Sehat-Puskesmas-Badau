@@ -458,7 +458,7 @@
             #rekapTable col.c-ind { width: 2.1%; }
             #rekapTable col.c-skk { width: 7%; }
             #rekapTable col.c-srt { width: 7%; }
-            #rekapTable col.c-interv { width: 11.5%; }
+            #rekapTable col.c-interv { width: 9.4%; }
             #rekapTable col.c-ttd { width: 8.7%; }
             /* Judul 18 indikator dibuat vertikal (bawah ke atas) supaya kolom sempit tetap terbaca */
             #rekapTable th.th-ind { padding: 3px 1px !important; vertical-align: bottom !important; }
@@ -1015,6 +1015,18 @@
                 <h3 style="margin-top:30px;">18 Indikator Rumah Sehat & Program Kesehatan Keluarga</h3>
                 <div id="indicatorsContainer"></div>
 
+                <div class="indicator-card">
+                    <div class="indicator-header">
+                        <span>19. Anggota keluarga tidak ada yang merokok</span>
+                        <span style="font-size:11px; background:#fff3bf; color:#7a5c00; padding:3px 10px; border-radius:12px; font-weight:600;">Info: tidak memengaruhi status Rumah Sehat</span>
+                    </div>
+                    <p style="font-size:12px; color:#666; margin:4px 0 8px;">Jawab <b>Tidak</b> jika ada anggota keluarga yang merokok, jarang maupun sering, di dalam maupun di luar rumah.</p>
+                    <div class="radio-group">
+                        <label class="radio-label"><input type="radio" name="merokok" value="Y" required> 🟢 Ya (tidak ada perokok)</label>
+                        <label class="radio-label"><input type="radio" name="merokok" value="T"> 🔴 Tidak (ada perokok)</label>
+                    </div>
+                </div>
+
                 <div style="display: flex; gap: 10px; margin-top: 25px;">
                     <button type="submit" id="btnSubmit" class="btn btn-primary" style="flex: 1; padding: 14px;">💾 Simpan Data Rumah Sehat</button>
                     <button type="button" id="btnCancelEdit" class="btn btn-dark" style="display: none; padding: 14px;" onclick="cancelEdit()">❌ Batal Edit</button>
@@ -1133,9 +1145,11 @@
             <div class="card">
                 <h2 id="card-rekap-detail-title">Rekapan Data Rumah Tangga, Masalah Kesehatan & Intervensi Tahun 2026</h2>
                 <div class="table-responsive">
+                    <p id="ringkasanMerokok" style="font-size:13px; font-weight:700; margin:0 0 10px;"></p>
                     <table id="rekapTable">
                         <colgroup>
                             <col class="c-tgl"><col class="c-nurt"><col class="c-desa"><col class="c-rt"><col class="c-nama">
+                            <col class="c-ind">
                             <col class="c-ind">
                             <col class="c-ind">
                             <col class="c-ind">
@@ -1164,6 +1178,7 @@
                                 <th rowspan="2" class="h-ident">RT / RW</th>
                                 <th rowspan="2" class="h-ident">Nama KK</th>
                                 <th colspan="18" class="h-ind-group">18 Indikator Rumah Sehat & Kesehatan</th>
+                                <th class="h-ind-group">Info</th>
                                 <th rowspan="2" class="h-status">Status (KK)</th>
                                 <th rowspan="2" class="h-status">Status (RT)</th>
                                 <th rowspan="2" class="h-interv">Masalah Kesehatan & Intervensi</th>
@@ -1189,6 +1204,7 @@
                                 <th class="th-ind" title="Anggota JKN"><span>16. Anggota JKN</span></th>
                                 <th class="th-ind" title="Cek Tekanan Darah"><span>17. Cek Tekanan Darah</span></th>
                                 <th class="th-ind" title="Cek Gula Darah"><span>18. Cek Gula Darah</span></th>
+                                <th class="th-ind" title="Tidak ada anggota keluarga yang merokok (tidak dihitung)"><span>19. Tak Ada Perokok</span></th>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -1778,6 +1794,7 @@ document.getElementById('phbsForm').addEventListener('submit', function(e) {
                 namaPetugas: document.getElementById('namaPetugas').value.trim(),
                 lat: latParsed,
                 lng: lngParsed,
+                merokok: document.querySelector('input[name="merokok"]:checked').value,
                 indicators: indicators,
                 isPHBS: evaluatePHBSStatus(indicators)
             };
@@ -1801,6 +1818,7 @@ document.getElementById('phbsForm').addEventListener('submit', function(e) {
             namaPetugas: namaPetugasVal,
             lat: latParsed,
             lng: lngParsed,
+            merokok: document.querySelector('input[name="merokok"]:checked').value,
             indicators: indicators,
             isPHBS: evaluatePHBSStatus(indicators)
         });
@@ -1842,6 +1860,10 @@ function editData(id) {
             if (radio) radio.checked = true;
         });
     }
+
+    const radioMerokok = document.querySelector(`input[name="merokok"][value="${item.merokok}"]`);
+    if (radioMerokok) radioMerokok.checked = true;
+    else document.querySelectorAll('input[name="merokok"]').forEach(r => r.checked = false);
 
     // Ubah UI Form
     document.getElementById('formTitle').textContent = "Form Edit Pendataan Rumah Sehat (18 Indikator)";
@@ -2934,8 +2956,12 @@ function renderRekapTable() {
         return matchTahun && matchPeriode && matchDesa && matchStatus && matchNama;
     });
 
+    const jumlah = v => filtered.filter(d => d.merokok === v).length;
+    document.getElementById('ringkasanMerokok').textContent =
+        `🚬 Ada anggota merokok: ${jumlah('T')} KK · Tidak ada perokok: ${jumlah('Y')} KK · Belum diisi: ${filtered.length - jumlah('T') - jumlah('Y')} KK`;
+
     if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="27" style="text-align:center; color:#adb5bd; padding:15px;">Belum ada data pendataan untuk kriteria filter ini.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="29" style="text-align:center; color:#adb5bd; padding:15px;">Belum ada data pendataan untuk kriteria filter ini.</td></tr>`;
         return;
     }
 
@@ -2959,6 +2985,10 @@ function renderRekapTable() {
                 indColsHTML += `<td class="c-tb"><span class="ind-item-na">TB</span></td>`;
             }
         });
+
+        indColsHTML += item.merokok === 'Y' ? '<td class="c-y"><span class="ind-item-good">Y</span></td>'
+            : item.merokok === 'T' ? '<td class="c-t"><span class="ind-item-bad">T</span></td>'
+            : '<td class="c-tb"><span class="ind-item-na">-</span></td>';
 
         let intervensiHTML = item.isPHBS 
             ? "<span>✓ Memenuhi Seluruh Indikator</span>"
