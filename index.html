@@ -2965,7 +2965,8 @@ function renderRekapTable() {
         return;
     }
 
-    filtered.forEach(item => {
+    const tampil = window.cetakSemua ? filtered : filtered.slice(0, window.batasRekap || 200);
+    tampil.forEach(item => {
         const statusKKClass = item.isPHBS ? "badge-success" : "badge-danger";
         const statusKKText = item.isPHBS ? "RUMAH SEHAT" : "BUKAN RUMAH SEHAT";
         const rtObj = rtDataMap[buatKunciRT(item)];
@@ -3024,7 +3025,17 @@ function renderRekapTable() {
         `;
         tbody.appendChild(tr);
     });
+
+    if (tampil.length < filtered.length) {
+        const tr = document.createElement("tr");
+        tr.className = "no-print";
+        tr.innerHTML = `<td colspan="29" style="padding:10px;"><button type="button" class="btn btn-dark" onclick="window.batasRekap=${tampil.length + 200}; renderRekapTable();">Tampilkan 200 lagi (${tampil.length} dari ${filtered.length})</button></td>`;
+        tbody.appendChild(tr);
+    }
 }
+
+window.addEventListener('beforeprint', () => { window.cetakSemua = true; renderRekapTable(); });
+window.addEventListener('afterprint', () => { window.cetakSemua = false; renderRekapTable(); });
 
 function deleteData(id) {
     if(confirm("Hapus data pendataan ini?")) {
@@ -3211,28 +3222,33 @@ const URL_SERVER = "https://script.google.com/macros/s/AKfycbz4ZLgFH8mY4_hK42yr5
     let potretTarget = JSON.stringify(targetSasaranMap);
 
     // ID unik antar-HP (Date.now() saja bisa kembar bila dua kader menyimpan bersamaan).
-    const idBaru = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
+    let idAkhir = 0;
+    const idBaru = () => idAkhir = Math.max(idAkhir + 1, Date.now() * 1000 + Math.floor(Math.random() * 1000));
 
-    function antre(op) {
-        antrean = antrean.filter(a => !(a.op === op.op && a.id === op.id) && !(op.op === 'hapus' && a.id === op.id));
-        op.uid = idBaru();
-        antrean.push(op);
+    function antre(daftar) {
+        if (!daftar.length) return;
+        const baru = new Set(daftar.map(o => o.id));
+        antrean = antrean.filter(a => !baru.has(a.id));
+        daftar.forEach(o => antrean.push({ op: o.op, id: o.id, uid: idBaru() }));
         tulis('kurasi_antrean', antrean);
     }
+    const petaData = () => new Map(phbsData.map(d => [d.id, d]));
 
     // Setiap kali aplikasi menyimpan data, catat apa yang berubah lalu kirim.
     const simpanLokal = saveData;
     saveData = function () {
+        const daftar = [];
         phbsData.forEach(d => {
             const lama = potret.get(d.id);
             if (lama === JSON.stringify(d)) return;
             if (lama === undefined && d.id < 1e14) d.id = idBaru();
-            antre({ op: 'simpan', id: d.id, data: d });
+            daftar.push({ op: 'simpan', id: d.id });
         });
         const ada = new Set(phbsData.map(d => d.id));
-        potret.forEach((v, id) => { if (!ada.has(id)) antre({ op: 'hapus', id: id }); });
-        potret = salinan();
+        potret.forEach((v, id) => { if (!ada.has(id)) daftar.push({ op: 'hapus', id: id }); });
         simpanLokal();
+        antre(daftar);
+        potret = salinan();
         sinkron();
     };
 
@@ -3241,7 +3257,7 @@ const URL_SERVER = "https://script.google.com/macros/s/AKfycbz4ZLgFH8mY4_hK42yr5
         simpanTargetLokal();
         if (akun && akun.user && akun.user.admin && JSON.stringify(targetSasaranMap) !== potretTarget) {
             potretTarget = JSON.stringify(targetSasaranMap);
-            antre({ op: 'target', id: 'target', data: targetSasaranMap });
+            antre([{ op: 'target', id: 'target' }]);
             sinkron();
         }
     };
@@ -3302,7 +3318,9 @@ const URL_SERVER = "https://script.google.com/macros/s/AKfycbz4ZLgFH8mY4_hK42yr5
         const sesi = akun;
         try {
             status('⏳ Menyinkronkan…');
-            const paket = antrean.slice(0, 100);
+            const lokal = petaData();
+            const paket = antrean.slice(0, 100).map(a => Object.assign({}, a,
+                a.op === 'target' ? { data: targetSasaranMap } : a.op === 'simpan' ? { data: lokal.get(a.id) || a.data } : {}));
             const res = await kirim(sesi.url, { kode: sesi.kode, rev: rev, ops: paket });
             if (akun !== sesi) return;
             if (!res.ok) {
@@ -3323,8 +3341,9 @@ const URL_SERVER = "https://script.google.com/macros/s/AKfycbz4ZLgFH8mY4_hK42yr5
             if (res.data) {
                 // Data server + perubahan lokal yang masih antre.
                 const peta = new Map(res.data.map(d => [d.id, d]));
+                const kini = petaData();
                 antrean.forEach(a => {
-                    if (a.op === 'simpan') peta.set(a.id, a.data);
+                    if (a.op === 'simpan' && (kini.get(a.id) || a.data)) peta.set(a.id, kini.get(a.id) || a.data);
                     if (a.op === 'hapus') peta.delete(a.id);
                 });
                 phbsData = Array.from(peta.values());
@@ -3369,8 +3388,7 @@ const URL_SERVER = "https://script.google.com/macros/s/AKfycbz4ZLgFH8mY4_hK42yr5
             // Data lama di HP (sebelum online) ditawarkan untuk diunggah.
             const belum = phbsData.filter(d => !antrean.some(a => a.id === d.id));
             if (belum.length && confirm('Ada ' + belum.length + ' data di HP ini. Unggah ke server?')) {
-                tulis('kurasi_cadangan_awal', phbsData);
-                belum.forEach(d => antre({ op: 'simpan', id: d.id, data: d }));
+                antre(belum.map(d => ({ op: 'simpan', id: d.id })));
             }
             sinkron();
         } catch (err) {
@@ -3392,6 +3410,7 @@ const URL_SERVER = "https://script.google.com/macros/s/AKfycbz4ZLgFH8mY4_hK42yr5
     setInterval(() => { if (!document.hidden) sinkron(); }, 30000);
     $('phbsForm').addEventListener('reset', () => setTimeout(terapkanAkun, 0));
     window.addEventListener('load', () => {
+        localStorage.removeItem('kurasi_cadangan_awal');
         if (akun) { status('Memuat…'); terapkanAkun(); sinkron(); } else tampilkanLogin();
     });
 
