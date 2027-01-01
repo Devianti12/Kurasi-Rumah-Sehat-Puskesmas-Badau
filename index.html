@@ -3293,10 +3293,17 @@ const URL_SERVER = "https://script.google.com/macros/s/AKfycbz4ZLgFH8mY4_hK42yr5
 
     function terapkanAkun() {
         const u = akun && akun.user;
+        const desa = $('desa');
+        const kunci = !!u && !u.admin && u.desa !== 'Semua' && !!masterWilayah[u.desa];
+        desa.disabled = kunci;
+        desa.style.background = kunci ? '#e9ecef' : '';
+        for (const o of desa.options) o.disabled = false;
         if (!u) return;
         const nama = $('namaPetugas');
         if (!u.admin && !nama.value) nama.value = u.nama;
-        for (const o of $('desa').options) o.disabled = !!o.value && u.desa !== 'Semua' && o.value !== u.desa;
+        if (kunci && desa.value !== u.desa) { desa.value = u.desa; updateDusun(); }
+        if (!u.admin && u.desa !== 'Semua' && !masterWilayah[u.desa])
+            alert('Nama desa pada akun Anda ("' + u.desa + '") tidak dikenali. Hubungi pengelola.');
     }
 
     async function kirim(url, isi) {
@@ -3400,7 +3407,7 @@ const URL_SERVER = "https://script.google.com/macros/s/AKfycbz4ZLgFH8mY4_hK42yr5
     $('btnKeluar').onclick = () => {
         if (antrean.length) return alert('Masih ada data belum terkirim. Sinkronkan dulu sebelum keluar.');
         if (!confirm('Keluar dan hapus salinan data dari HP ini?')) return;
-        akun = null; localStorage.removeItem('kurasi_akun'); localStorage.removeItem('phbs_badau_nama_petugas_terakhir');
+        akun = null; terapkanAkun(); localStorage.removeItem('kurasi_akun'); localStorage.removeItem('phbs_badau_nama_petugas_terakhir');
         kosongkan(); cancelEdit(); status('Belum masuk'); tampilkanLogin();
     };
 
